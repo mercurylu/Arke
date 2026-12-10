@@ -1,0 +1,111 @@
+_version: 2
+treemap.title:
+  en: Space map
+  zh-TW: 空間佔用圖
+  zh-CN: 空间占用图
+  de: Speicherbelegung als Karte
+  es: Mapa de uso de espacio
+  pt-BR: Mapa de uso do espaço
+  ja: ディスク使用量マップ
+  ru: Карта занятого места
+  fr: Carte de l’espace utilisé
+  ko: 디스크 사용량 지도
+treemap.up:
+  en: Parent folder
+  zh-TW: 上一層資料夾
+  zh-CN: 上一级文件夹
+  de: Übergeordneter Ordner
+  es: Carpeta superior
+  pt-BR: Pasta pai
+  ja: 親フォルダー
+  ru: Родительская папка
+  fr: Dossier parent
+  ko: 상위 폴더
+treemap.scanning:
+  en: "Scanning %{path}…"
+  zh-TW: "正在掃描 %{path}…"
+  zh-CN: "正在扫描 %{path}…"
+  de: "%{path} wird gelesen…"
+  es: "Analizando %{path}…"
+  pt-BR: "Analisando %{path}…"
+  ja: "%{path} をスキャン中…"
+  ru: "Сканирование %{path}…"
+  fr: "Analyse de %{path}…"
+  ko: "%{path} 검사 중…"
+treemap.progress:
+  en: "Scanning · %{done} of %{found} folders read"
+  zh-TW: "掃描中 · 已讀取 %{done} / %{found} 個資料夾"
+  zh-CN: "扫描中 · 已读取 %{done} / %{found} 个文件夹"
+  de: "Lese · %{done} von %{found} Ordnern gelesen"
+  es: "Analizando · %{done} de %{found} carpetas leídas"
+  pt-BR: "Analisando · %{done} de %{found} pastas lidas"
+  ja: "スキャン中 · %{found} 件中 %{done} 件のフォルダーを読み取り済み"
+  ru: "Сканирование · прочитано %{done} из %{found} папок"
+  fr: "Analyse · %{done} dossiers lus sur %{found}"
+  ko: "검사 중 · 폴더 %{found}개 중 %{done}개 읽음"
+treemap.finished:
+  en: Scan complete
+  zh-TW: 掃描完成
+  zh-CN: 扫描完成
+  de: Analyse abgeschlossen
+  es: Análisis completo
+  pt-BR: Análise concluída
+  ja: スキャン完了
+  ru: Сканирование завершено
+  fr: Analyse terminée
+  ko: 검사 완료
+treemap.list:
+  en: File list
+  zh-TW: 檔案清單
+  zh-CN: 文件列表
+  de: Dateiliste
+  es: Lista de archivos
+  pt-BR: Lista de arquivos
+  ja: ファイル一覧
+  ru: Список файлов
+  fr: Liste des fichiers
+  ko: 파일 목록
+treemap.empty:
+  en: No disk usage to plot
+  zh-TW: 沒有可繪製的磁碟使用量
+  zh-CN: 没有可绘制的磁盘占用
+  de: Keine Speicherbelegung zum Anzeigen
+  es: No hay uso de disco que mostrar
+  pt-BR: Nenhum uso de disco para exibir
+  ja: 表示するディスク使用量がありません
+  ru: Нет данных о занятом месте
+  fr: Aucune occupation du disque à afficher
+  ko: 표시할 디스크 사용량이 없습니다
+treemap.partial:
+  en: Some entries could not be read and are omitted from the totals.
+  zh-TW: 有些項目無法讀取，未計入總量。
+  zh-CN: 部分项目无法读取，未计入总量。
+  de: Einige Einträge konnten nicht gelesen werden und fehlen in den Summen.
+  es: Algunos elementos no se pudieron leer y no se incluyen en los totales.
+  pt-BR: Alguns itens não puderam ser lidos e ficaram fora dos totais.
+  ja: 読み取れなかった項目は合計に含まれていません。
+  ru: Некоторые элементы не удалось прочитать, и они не учтены в итогах.
+  fr: Les éléments illisibles sont exclus des totaux.
+  ko: 읽을 수 없는 항목은 합계에서 제외되었습니다.
+treemap.failed:
+  en: The folder scan could not finish.
+  zh-TW: 無法完成資料夾掃描。
+  zh-CN: 无法完成文件夹扫描。
+  de: Die Ordneranalyse konnte nicht abgeschlossen werden.
+  es: No se pudo completar el análisis de la carpeta.
+  pt-BR: Não foi possível concluir a análise da pasta.
+  ja: フォルダーのスキャンを完了できませんでした。
+  ru: Не удалось завершить сканирование папки.
+  fr: L’analyse du dossier a échoué.
+  ko: 폴더 검사를 완료하지 못했습니다.
+treemap.other:
+  en: "%{count} other items"
+  zh-TW: "其他 %{count} 個項目"
+  zh-CN: "其他 %{count} 项"
+  de: "%{count} weitere Einträge"
+  es: "%{count} elementos más"
+  pt-BR: "%{count} outros itens"
+  ja: "その他 %{count} 項目"
+  ru: "Другие элементы (%{count})"
+  fr: "%{count} autres éléments"
+  ko: "기타 항목 %{count}개"

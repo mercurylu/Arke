@@ -41,6 +41,7 @@ mod facts;
 mod hash;
 mod navigation;
 mod read;
+mod treemap;
 mod view;
 mod window;
 

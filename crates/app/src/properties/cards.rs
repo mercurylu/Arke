@@ -233,7 +233,7 @@ fn check_row(
 }
 
 /// The color of a category in the space bar: the color its kind of file has in the list.
-fn category_color(category: Category) -> gpui::Rgba {
+pub(super) fn category_color(category: Category) -> gpui::Rgba {
     let kind = match category {
         Category::Code => FileKind::Code,
         Category::Video => FileKind::Video,

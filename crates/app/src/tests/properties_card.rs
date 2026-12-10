@@ -147,6 +147,100 @@ fn space_folders_have_back_and_forward_history(cx: &mut TestAppContext) {
     assert!(shell.opened.lock().is_empty());
 }
 
+#[gpui::test]
+fn space_map_scans_on_click_and_drills_without_rescanning(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        r"C:\w",
+        vec![dir("media"), dir("late"), file("top.txt", 4096)],
+    );
+    fs.insert_dir(r"C:\w\media", vec![file("movie.mp4", 16384)]);
+    fs.insert_dir(r"C:\w\late", vec![file("later.bin", 8192)]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, properties) = props(cx, &fs, &shell, &[(r"C:\w", true)]);
+    ready(properties, &view);
+    wait_for(properties, &view, "the properties count", |v| {
+        !v.is_counting_for_test()
+    });
+    let before = fs.read_dir_calls();
+    let existing = properties.windows();
+    assert_eq!(existing.len(), 1);
+
+    let late = Path::new(r"C:\w\late");
+    fs.hang(late);
+    click(properties, "props-space-map");
+    let window = properties
+        .windows()
+        .into_iter()
+        .find(|w| w.window_id() != existing[0].window_id())
+        .expect("a separate map window");
+    let mut map = VisualTestContext::from_window(window, &properties.cx);
+    let map = &mut map;
+    wait_screen(
+        map,
+        "nested tiles before the last folder is readable",
+        |cx| {
+            cx.executor().advance_clock(Duration::from_millis(40));
+            cx.debug_bounds("space-map-label:media").is_some()
+                && cx.debug_bounds("space-map-tile:movie.mp4").is_some()
+        },
+    );
+    assert!(map.debug_bounds("space-map-scanning").is_some());
+    assert!(map.debug_bounds("space-map-tile:later.bin").is_none());
+    assert!(
+        fs.read_dir_calls() > before,
+        "only opening the map requests its scan"
+    );
+
+    assert!(map.debug_bounds("space-map-list").is_none());
+    click(map, "space-map-tile:movie.mp4");
+    assert!(map.debug_bounds("space-map-tile:top.txt").is_some());
+    click(map, "space-map-label:media");
+    assert!(map.debug_bounds("space-map-tile:movie.mp4").is_some());
+    assert!(map.debug_bounds("space-map-tile:top.txt").is_none());
+    click(map, "space-map-tile:movie.mp4");
+    fs.release(late);
+    wait_screen(
+        map,
+        "the scan to complete with the child still selected",
+        |cx| {
+            cx.executor().advance_clock(Duration::from_millis(40));
+            cx.debug_bounds("space-map-finished").is_some()
+        },
+    );
+    let reads = fs.read_dir_calls();
+    click(map, "space-map-copy");
+    assert_eq!(
+        map.read_from_clipboard().unwrap().text().as_deref(),
+        Some(r"C:\w\media\movie.mp4")
+    );
+    click(map, "space-map-up");
+    assert!(map.debug_bounds("space-map-tile:top.txt").is_some());
+    assert!(map.debug_bounds("space-map-tile:late").is_some());
+    click(map, "space-map-toggle-list");
+    assert!(map.debug_bounds("space-map-list").is_some());
+    assert_eq!(fs.read_dir_calls(), reads, "drilling uses the same scan");
+}
+
+#[test]
+fn space_map_translations_are_packed() {
+    use rust_i18n::Backend as _;
+    let strings = crate::texts::Packed;
+    assert_eq!(
+        strings.translate("zh-CN", "treemap.title").as_deref(),
+        Some("空间占用图")
+    );
+    assert_eq!(
+        strings.translate("zh-TW", "treemap.title").as_deref(),
+        Some("空間佔用圖")
+    );
+    assert_eq!(
+        strings.translate("en", "treemap.title").as_deref(),
+        Some("Space map")
+    );
+    assert!(strings.translate("zh-CN", "treemap.progress").is_some());
+}
+
 /// A single file has no space card; several items have one, listing the folders picked.
 #[gpui::test]
 fn only_folders_and_several_items_get_a_space_card(cx: &mut TestAppContext) {
@@ -392,6 +486,7 @@ fn quick_actions_for_a_file(cx: &mut TestAppContext) {
     }
     assert!(cx.debug_bounds("props-act-fav").is_none());
     assert!(cx.debug_bounds("props-act-tab").is_none());
+    assert!(cx.debug_bounds("props-space-map").is_none());
 
     click(cx, "props-act-open");
     wait_shell("open", || !shell.opened.lock().is_empty());
@@ -406,10 +501,9 @@ fn quick_actions_for_a_file(cx: &mut TestAppContext) {
     wait_shell("choose app", || !shell.chose_app.lock().is_empty());
 }
 
-/// The quick row for a folder has Open in new tab and favorites (and takes it back); a drive
-/// only gets Open and Copy path.
+/// The quick row for a folder includes Open in new tab and favorites (and takes it back).
 #[gpui::test]
-fn quick_actions_for_a_folder_and_a_drive(cx: &mut TestAppContext) {
+fn quick_actions_for_a_folder(cx: &mut TestAppContext) {
     let fs = file_fs();
     let shell = Arc::new(FakeShell::default());
     let (view, cx) = props(cx, &fs, &shell, &[(r"C:\p\sub", true)]);
@@ -419,6 +513,7 @@ fn quick_actions_for_a_folder_and_a_drive(cx: &mut TestAppContext) {
         "props-act-tab",
         "props-act-copy",
         "props-act-fav",
+        "props-space-map",
     ] {
         assert!(cx.debug_bounds(id).is_some(), "{id}");
     }
@@ -443,13 +538,14 @@ fn quick_actions_for_a_folder_and_a_drive(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_drive_has_only_open_and_copy(cx: &mut TestAppContext) {
+fn a_drive_has_open_copy_and_the_space_map(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     let shell = Arc::new(FakeShell::default());
     let (view, cx) = props(cx, &fs, &shell, &[(r"C:\", true)]);
     ready(cx, &view);
     assert!(cx.debug_bounds("props-act-open").is_some());
     assert!(cx.debug_bounds("props-act-copy").is_some());
+    assert!(cx.debug_bounds("props-space-map").is_some());
     for id in [
         "props-act-tab",
         "props-act-fav",

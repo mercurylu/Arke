@@ -229,7 +229,7 @@ impl Properties {
 
     /// Open, Copy path, ... for what is shown.
     fn actions(&self, cx: &mut Context<Self>) -> Option<(AnyElement, f32)> {
-        self.loaded.as_ref()?;
+        let loaded = self.loaded.as_ref()?;
         let single = self.single();
         let mut row = div().flex().flex_wrap().gap(theme::s_8());
         if let Some(item) = single {
@@ -262,6 +262,21 @@ impl Properties {
             cx.listener(|this, _: &ClickEvent, _, _| this.copy_path()),
         ));
         if let Some(item) = single {
+            if item.entry.kind == arke_core::EntryKind::Dir {
+                let path = item.path.clone();
+                let cluster = loaded.cluster;
+                row = row.child(action(
+                    "props-space-map",
+                    Icon::ViewGrid,
+                    t!("treemap.title"),
+                    cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        let path = path.clone();
+                        let fs = this.services.fs.clone();
+                        let display = window.display(cx).map(|d| d.id());
+                        cx.defer(move |cx| super::treemap::open(fs, path, cluster, display, cx));
+                    }),
+                ));
+            }
             if item.entry.is_dir_like() && !self.is_drive() {
                 let pinned = self.is_favorite(cx);
                 row = row.child(action(
