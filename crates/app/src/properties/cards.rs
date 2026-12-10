@@ -9,7 +9,7 @@ use gpui::{
 };
 use rust_i18n::t;
 
-use super::{Counting, Drive, EST_GAP, EST_HEADING, HashState, Properties, Tri};
+use super::{Counting, Drive, EST_GAP, EST_HEADING, HashState, Properties, Tri, leaf};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::components::{CheckState, Checkbox};
@@ -596,7 +596,7 @@ impl Properties {
         clippy::too_many_lines,
         reason = "one card: bar, legend and folder rows"
     )]
-    pub(super) fn space_card(&self) -> Option<(AnyElement, f32)> {
+    pub(super) fn space_card(&self, cx: &mut Context<Self>) -> Option<(AnyElement, f32)> {
         let Some(view) = self.space_view() else {
             return self.space_card_counting();
         };
@@ -659,9 +659,22 @@ impl Properties {
             height: 40. + lines * 20.,
         }];
         let biggest = view.largest.first().map_or(1, |(_, b)| (*b).max(1)) as f32;
-        for (name, bytes) in &view.largest {
+        for (path, bytes) in view.largest {
+            let name = leaf(&path);
+            let size = format_size(bytes);
+            let selector = format!("props-space-folder:{}", path.display());
             rows.push(CardRow {
                 element: div()
+                    .id(gpui::ElementId::Path(path.as_path().into()))
+                    .debug_selector(move || selector)
+                    .a11y_button(format!("{name}, {size}"))
+                    .key_stop()
+                    .cursor_pointer()
+                    .hover(|s| s.bg(theme::wash()))
+                    .active(|s| s.bg(theme::wash_strong()))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        this.open_space_folder(&path, window, cx);
+                    }))
                     .px(theme::s_16())
                     .py(theme::s_8())
                     .flex()
@@ -686,13 +699,20 @@ impl Properties {
                                     .min_w_0()
                                     .truncate()
                                     .text_color(theme::text())
-                                    .child(name.clone()),
+                                    .child(name),
                             )
                             .child(
                                 div()
                                     .flex_none()
                                     .text_color(theme::text_muted())
-                                    .child(format_size(*bytes)),
+                                    .child(size),
+                            )
+                            .child(
+                                svg()
+                                    .path(Icon::ChevronRight.path())
+                                    .size(theme::icon_sm())
+                                    .flex_none()
+                                    .text_color(theme::text_muted()),
                             ),
                     )
                     .child(
@@ -704,7 +724,7 @@ impl Properties {
                             .child(
                                 div()
                                     .h_full()
-                                    .w(relative(*bytes as f32 / biggest))
+                                    .w(relative(bytes as f32 / biggest))
                                     .rounded(theme::R_FULL)
                                     .bg(theme::signal()),
                             ),

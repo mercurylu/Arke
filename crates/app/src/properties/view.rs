@@ -11,13 +11,15 @@ use rust_i18n::t;
 use super::cards::button;
 use super::window::window_title;
 use super::{
-    CONTEXT, EST_ACTIONS, EST_FOOTER, EST_GAP, EST_LINE, EST_NAME, EST_TITLE, HERO_H, NextControl,
-    PrevControl, Properties, is_drive_root, sc,
+    CONTEXT, EST_ACTIONS, EST_FOOTER, EST_GAP, EST_LINE, EST_NAME, EST_TITLE, GoBack, GoForward,
+    HERO_H, NextControl, PrevControl, Properties, is_drive_root, sc,
 };
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
+use crate::components::IconButton;
 use crate::explorer::{caption_buttons, kind_icon};
 use crate::theme::{self, UiFont as _};
+use crate::workspace::TooltipBelowExt as _;
 
 /// From this width on the cards sit in two columns, below it in one.
 const TWO_COLUMNS_FROM: f32 = 680.;
@@ -304,18 +306,61 @@ impl Properties {
         ))
     }
 
-    fn title_bar(&self, window: &Window) -> AnyElement {
-        let title = window_title(&self.targets);
+    fn title_bar(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let title = match self.targets.as_slice() {
+            [(path, true)] => format!("{} - {}", path.display(), t!("menu.properties")),
+            _ => window_title(&self.targets),
+        };
+        let navigation = [
+            (
+                "props-back",
+                Icon::ArrowLeft,
+                t!("nav.back"),
+                "Alt+Left",
+                true,
+                self.back.is_empty(),
+            ),
+            (
+                "props-forward",
+                Icon::ArrowRight,
+                t!("nav.forward"),
+                "Alt+Right",
+                false,
+                self.forward.is_empty(),
+            ),
+        ];
         div()
             .flex_none()
             .h(px(EST_TITLE))
             .flex()
             .items_center()
+            .when(self.can_show_navigation(), |d| {
+                d.child(
+                    div().pl(theme::s_12()).flex().gap(theme::s_2()).children(
+                        navigation
+                            .into_iter()
+                            .map(|(id, icon, tip, keys, back, disabled)| {
+                                IconButton::new(id, icon, tip.clone())
+                                    .disabled(disabled)
+                                    .key_stop()
+                                    .on_click(cx.listener(
+                                        move |this, _: &ClickEvent, window, cx| {
+                                            this.step_history(back, window, cx);
+                                        },
+                                    ))
+                                    .into_div()
+                                    .aria_keyshortcuts(keys)
+                                    .tooltip_below(tip)
+                            }),
+                    ),
+                )
+            })
             .child(
                 div()
                     .id("props-titlebar")
                     .window_control_area(WindowControlArea::Drag)
                     .flex_1()
+                    .min_w_0()
                     .h_full()
                     .px(theme::s_16())
                     .flex()
@@ -409,7 +454,7 @@ impl Render for Properties {
             let time = self.time_card();
             // A drive has no attributes to set here.
             let security = (!self.is_drive()).then(|| self.security_card(cx));
-            let space = self.space_card();
+            let space = self.space_card(cx);
             // Where the attributes and the space card go: in two columns, wherever the sides end
             // up closest in height, so the shorter one doesn't leave a blank below it.
             let (security_left, space_left) = if columns {
@@ -502,6 +547,12 @@ impl Render for Properties {
             .key_context(CONTEXT)
             .track_focus(&self.focus)
             .on_action(cx.listener(Self::close))
+            .on_action(cx.listener(|this, _: &GoBack, window, cx| {
+                this.step_history(true, window, cx);
+            }))
+            .on_action(cx.listener(|this, _: &GoForward, window, cx| {
+                this.step_history(false, window, cx);
+            }))
             // Tab and Shift+Tab go round the window's controls: the name, the actions, the
             // links, the check boxes and the buttons (#795). Not `keynav::next`: its scrolling
             // into view follows the page that set it last, which may be in another window, and
@@ -515,7 +566,7 @@ impl Render for Properties {
             .ui_font()
             .text_size(theme::fs_13())
             .text_color(theme::text())
-            .child(self.title_bar(window))
+            .child(self.title_bar(window, cx))
             .child(
                 div()
                     .flex_1()
@@ -529,6 +580,7 @@ impl Render for Properties {
                             .id("props-scroll")
                             .size_full()
                             .overflow_y_scroll()
+                            .track_scroll(&self.scroll)
                             .p(theme::s_16())
                             .child(body),
                     ),

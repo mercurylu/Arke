@@ -101,6 +101,7 @@ pub(crate) use menu::{
 };
 // The access keys of those menus, drawn and told as the file list's menu does.
 pub(crate) use menu::{Cues, access_key_text, access_text, assign_access};
+pub(crate) use navigation::rebased_path;
 #[cfg(test)]
 pub(crate) use preview::VideoShown;
 #[cfg(test)]

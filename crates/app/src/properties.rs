@@ -23,8 +23,8 @@ use arke_core::Entry;
 use arke_core::dirsize::{Category, Space};
 use arke_core::exif::PhotoInfo;
 use gpui::{
-    App, Context, Entity, FocusHandle, Focusable, KeyBinding, RenderImage, Subscription, Window,
-    actions, prelude::*,
+    App, Context, Entity, FocusHandle, Focusable, KeyBinding, RenderImage, ScrollHandle,
+    Subscription, Window, actions, prelude::*,
 };
 use rust_i18n::t;
 
@@ -39,6 +39,7 @@ mod commands;
 mod count;
 mod facts;
 mod hash;
+mod navigation;
 mod read;
 mod view;
 mod window;
@@ -58,7 +59,9 @@ actions!(
         /// Tab: the window's next control.
         NextControl,
         /// Shift+Tab: the window's previous control.
-        PrevControl
+        PrevControl,
+        GoBack,
+        GoForward
     ]
 );
 
@@ -84,6 +87,8 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-w", CloseProperties, Some(CONTEXT)),
         KeyBinding::new("tab", NextControl, Some(CONTEXT)),
         KeyBinding::new("shift-tab", PrevControl, Some(CONTEXT)),
+        KeyBinding::new("alt-left", GoBack, Some(CONTEXT)),
+        KeyBinding::new("alt-right", GoForward, Some(CONTEXT)),
     ]);
 }
 
@@ -189,7 +194,12 @@ pub(crate) struct Properties {
     table_times: std::collections::BTreeMap<String, crate::settings::TableTime>,
     focus: FocusHandle,
     /// The items asked about, with whether each is a folder.
-    targets: Vec<(PathBuf, bool)>,
+    targets: Targets,
+    back: Vec<Targets>,
+    forward: Vec<Targets>,
+    scroll: ScrollHandle,
+    /// Identifies the item state that a worker started from.
+    visit: u64,
     loaded: Option<Loaded>,
     name_input: Entity<TextInput>,
     /// The name as it is on disk (what the box goes back to on Esc).
@@ -223,6 +233,8 @@ pub(crate) struct Properties {
     shown_title: String,
     _subscriptions: Vec<Subscription>,
 }
+
+type Targets = Vec<(PathBuf, bool)>;
 
 impl Drop for Properties {
     fn drop(&mut self) {
@@ -263,7 +275,7 @@ fn count_usize(n: u64) -> usize {
 impl Properties {
     pub(crate) fn new(
         services: Services,
-        targets: Vec<(PathBuf, bool)>,
+        targets: Targets,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -330,6 +342,10 @@ impl Properties {
                 .clone(),
             focus,
             targets,
+            back: Vec::new(),
+            forward: Vec::new(),
+            scroll: ScrollHandle::new(),
+            visit: 0,
             loaded: None,
             name_input,
             name,
@@ -355,6 +371,13 @@ impl Properties {
             shown_title: String::new(),
             _subscriptions: subscriptions,
         };
+        this.watch_visit(rx, cx);
+        this.start_loading();
+        this
+    }
+
+    fn watch_visit(&self, rx: flume::Receiver<Msg>, cx: &mut Context<Self>) {
+        let visit = self.visit;
         cx.spawn(async move |this, cx| {
             while let Ok(first) = rx.recv_async().await {
                 // Whatever piled up while the window was busy (or the machine was) is handled
@@ -362,15 +385,16 @@ impl Properties {
                 let mut batch = vec![first];
                 batch.extend(rx.try_iter());
                 for msg in coalesce(batch) {
-                    if this.update(cx, |this, cx| this.handle(msg, cx)).is_err() {
+                    if this
+                        .update(cx, |this, cx| this.handle(msg, visit == this.visit, cx))
+                        .is_err()
+                    {
                         return;
                     }
                 }
             }
         })
         .detach();
-        this.start_loading();
-        this
     }
 
     // ───────────────────────────── Reading ─────────────────────────────
@@ -420,7 +444,11 @@ impl Properties {
         });
     }
 
-    fn handle(&mut self, msg: Msg, cx: &mut Context<Self>) {
+    fn handle(&mut self, msg: Msg, current: bool, cx: &mut Context<Self>) {
+        // Renames affect paths elsewhere, and table timings belong to the drive.
+        if !current && !matches!(msg, Msg::Renamed { .. } | Msg::TableTime(..)) {
+            return;
+        }
         match msg {
             Msg::Loaded(loaded) => {
                 self.loaded = Some(*loaded);
@@ -454,20 +482,23 @@ impl Properties {
             },
             Msg::Renamed { op, to, result } => match result {
                 Ok(undo) => {
-                    self.name_error = None;
+                    if current {
+                        self.name_error = None;
+                    }
                     if let FileOp::Rename { path, new_name } = &op {
                         // Tabs showing the folder (or one under it) follow it (#690).
                         crate::workspace::follow_rename_everywhere(path, &to, cx);
-                        self.renamed(to, new_name);
+                        self.follow_rename(path, &to, new_name, current, cx);
                     }
                     if let Some(undo) = undo {
                         let redo = crate::shell::redo_of(&op, &undo);
                         crate::explorer::UndoHistory::push(cx, op.verb(), undo, redo, true);
                     }
                 }
-                Err(error) => {
+                Err(error) if current => {
                     self.name_error = Some(t!("props.rename_failed", error = error).into_owned());
                 }
+                Err(_) => {}
             },
             Msg::App(result) => match result {
                 Ok(app) => {
@@ -553,8 +584,8 @@ impl Properties {
 pub(crate) struct SpaceView {
     pub(crate) total: u64,
     pub(crate) categories: Vec<(Category, u64)>,
-    /// Name and size of the biggest folders inside, biggest first.
-    pub(crate) largest: Vec<(String, u64)>,
+    /// Path and size of the biggest folders inside, biggest first.
+    pub(crate) largest: Vec<(PathBuf, u64)>,
 }
 
 /// One line of the General or Time card.

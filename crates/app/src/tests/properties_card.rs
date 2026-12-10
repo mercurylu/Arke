@@ -87,9 +87,9 @@ fn the_space_card_shows_where_the_space_goes(cx: &mut TestAppContext) {
     assert_eq!(
         space.largest,
         vec![
-            ("media".to_string(), 10_000),
-            ("src".into(), 300),
-            ("docs".into(), 200)
+            (r"C:\w\media".into(), 10_000),
+            (r"C:\w\src".into(), 300),
+            (r"C:\w\docs".into(), 200)
         ],
         "the three biggest folders inside"
     );
@@ -102,6 +102,49 @@ fn the_space_card_shows_where_the_space_goes(cx: &mut TestAppContext) {
             .any(|t| t.contains("10 KB") && t.contains("6 files, 4 folders")),
         "{lines:?}"
     );
+}
+
+#[gpui::test]
+fn space_folders_have_back_and_forward_history(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\w", vec![dir("src"), dir("docs")]);
+    fs.insert_dir(r"C:\w\src", vec![dir("nested"), file("main.rs", 30)]);
+    fs.insert_dir(r"C:\w\src\nested", vec![file("lib.rs", 20)]);
+    fs.insert_dir(r"C:\w\docs", vec![file("draft.txt", 10)]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = props(cx, &fs, &shell, &[(r"C:\w", true)]);
+    let check = |cx: &mut VisualTestContext, name: &str, total: u64| {
+        wait_for(cx, &view, name, |v| {
+            v.is_loaded_for_test()
+                && !v.is_counting_for_test()
+                && v.space_view().is_some_and(|space| space.total == total)
+        });
+        let input = view.update(cx, |v, _| v.name_input_for_test());
+        assert_eq!(input.read_with(cx, |i, _| i.text().to_owned()), name);
+    };
+
+    check(cx, "w", 60);
+    click(cx, r"props-space-folder:C:\w\src");
+    check(cx, "src", 50);
+    click(cx, r"props-space-folder:C:\w\src\nested");
+    check(cx, "nested", 20);
+    click(cx, "props-back");
+    check(cx, "src", 50);
+    cx.simulate_keystrokes("alt-left");
+    check(cx, "w", 60);
+    click(cx, "props-forward");
+    check(cx, "src", 50);
+    cx.simulate_keystrokes("alt-right");
+    check(cx, "nested", 20);
+    click(cx, "props-back");
+    check(cx, "src", 50);
+    click(cx, "props-back");
+    check(cx, "w", 60);
+    click(cx, r"props-space-folder:C:\w\docs");
+    check(cx, "docs", 10);
+    click(cx, "props-forward");
+    check(cx, "docs", 10);
+    assert!(shell.opened.lock().is_empty());
 }
 
 /// A single file has no space card; several items have one, listing the folders picked.
@@ -167,7 +210,7 @@ fn several_items_share_one_space_card(cx: &mut TestAppContext) {
     wait_for(cx, &view, "the count", |v| !v.is_counting_for_test());
     let space = view.update(cx, |v, _| v.space_view()).unwrap();
     assert_eq!(space.total, 9000);
-    assert_eq!(space.largest, vec![("sub".to_string(), 4000)]);
+    assert_eq!(space.largest, vec![(r"C:\p\sub".into(), 4000)]);
     // The line under the title (the title itself is a heading).
     let lines = texts(cx);
     assert!(lines.iter().any(|t| t.starts_with("2 items")), "{lines:?}");

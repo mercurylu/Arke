@@ -7,7 +7,7 @@ use arke_core::dirsize::{Category, Usage};
 use arke_core::format::{format_count, format_size, type_label};
 use rust_i18n::t;
 
-use super::{Counting, InfoRow, Properties, Row, SpaceView, count_usize, leaf, on_disk_of};
+use super::{Counting, InfoRow, Properties, Row, SpaceView, count_usize, on_disk_of};
 
 impl Properties {
     pub(super) fn single(&self) -> Option<&Row> {
@@ -241,11 +241,7 @@ impl Properties {
         Some(SpaceView {
             total: space.usage.bytes,
             categories,
-            largest: space
-                .largest(3)
-                .into_iter()
-                .map(|(path, bytes)| (leaf(&path), bytes))
-                .collect(),
+            largest: space.largest(3),
         })
     }
 }
